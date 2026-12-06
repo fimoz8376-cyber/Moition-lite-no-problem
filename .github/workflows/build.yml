@@ -10,15 +10,35 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
       - name: Build
         run: |
           if [ -f MotionLite.zip ]; then unzip -q -o MotionLite.zip; fi
-          DIR=$(dirname "$(find . -name settings.gradle.kts | head -n 1)")
-          cd "$DIR"
-          gradle assembleDebug --no-daemon --stacktrace
+          F=$(find . -name settings.gradle.kts | head -n 1)
+          echo "Найден проект: $F"
+          if [ -z "$F" ]; then
+            { echo "### ОШИБКА: проект не найден (MotionLite.zip не загружен?)"; echo '```'; ls -la; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          cd "$(dirname "$F")"
+          set +e
+          gradle assembleDebug --no-daemon --console=plain > /tmp/build.log 2>&1
+          CODE=$?
+          if [ $CODE -ne 0 ]; then
+            {
+              echo "### Ошибка сборки"
+              echo '```'
+              grep "^e: " /tmp/build.log | head -n 40
+              grep -m1 -A25 "What went wrong" /tmp/build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            tail -n 60 /tmp/build.log
+          fi
+          exit $CODE
       - uses: actions/upload-artifact@v4
         with:
           name: MotionLite-apk
